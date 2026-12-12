@@ -44,6 +44,18 @@ jobs:
           git submodule update --init --recursive
           git submodule status
 
+      - name: Make optional legacy ad SDK cleanup tolerant
+        working-directory: /tmp/acestream-media-android
+        run: |
+          # The upstream Appodeal bootstrap extracts this optional AAR under aar/
+          # but then removes it as if it were in the current directory. The
+          # cleanup must not abort engine setup when the optional file is absent.
+          grep -RIl --include='*.sh' "rm adcolony-3.3.4.aar" . | while read -r script; do
+            sed -i 's/rm adcolony-3.3.4\.aar/rm -f adcolony-3.3.4.aar/g' "$script"
+          done
+          echo "Patched optional AAR cleanup:"
+          grep -RIn --include='*.sh' "adcolony-3.3.4.aar" . || true
+
       - name: Check legacy bootstrap dependencies
         working-directory: /tmp/acestream-media-android
         run: |
