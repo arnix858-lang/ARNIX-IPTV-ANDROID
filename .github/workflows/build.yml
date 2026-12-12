@@ -42,6 +42,23 @@ jobs:
         run: |
           chmod +x bootstrap.sh
           chmod +x vlc-android/bootstrap_acestream_engine.sh
+
+          # The legacy Appodeal bootstrap tries to remove an optional AAR
+          # that is not present in some upstream archives. Make only this
+          # specific cleanup tolerant of a missing file.
+          mkdir -p "$RUNNER_TEMP/arnix-bin"
+          cat > "$RUNNER_TEMP/arnix-bin/rm" <<'EOF'
+          #!/usr/bin/env bash
+          for arg in "$@"; do
+            if [[ "${arg##*/}" == "adcolony-3.3.4.aar" ]]; then
+              exec /bin/rm -f "$@"
+            fi
+          done
+          exec /bin/rm "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/arnix-bin/rm"
+          export PATH="$RUNNER_TEMP/arnix-bin:$PATH"
+
           bash bootstrap.sh
 
       - name: Build official single-package Android variant
