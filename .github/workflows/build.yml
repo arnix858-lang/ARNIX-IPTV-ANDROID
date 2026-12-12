@@ -64,3 +64,5 @@ jobs:
           files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
+
+# Rebuild requested after configuring release-signing secrets.
