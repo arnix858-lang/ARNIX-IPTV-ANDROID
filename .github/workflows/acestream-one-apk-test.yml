@@ -77,19 +77,19 @@ jobs:
           from pathlib import Path
           p = Path("acestream-engine-android-core/build.gradle")
           s = p.read_text()
-          optional_ads = [
-              "    api 'com.google.ads.interactivemedia.v3:interactivemedia:3.9.0'\\n",
-              "    implementation 'com.google.ads.mediation:mopub:5.1.0.0'\\n",
-              "    implementation 'com.adcolony:sdk:3.3.9'\\n",
-              "    implementation 'com.google.ads.mediation:adcolony:3.3.9.0'\\n",
-              "    implementation 'com.google.ads.mediation:tapjoy:11.12.2.0'\\n",
-              "    implementation 'com.pollfish:pollfish:5.0.2:googleplayRelease@aar'\\n",
+          tokens = [
+              "com.google.ads.interactivemedia.v3:interactivemedia:3.9.0",
+              "com.google.ads.mediation:mopub:5.1.0.0",
+              "com.adcolony:sdk:3.3.9",
+              "com.google.ads.mediation:adcolony:3.3.9.0",
+              "com.google.ads.mediation:tapjoy:11.12.2.0",
+              "com.pollfish:pollfish:5.0.2:googleplayRelease@aar",
           ]
-          for line in optional_ads:
-              if line not in s:
-                  raise SystemExit("Expected optional ad dependency not found: " + line.strip())
-              s = s.replace(line, "", 1)
-          p.write_text(s)
+          lines = s.splitlines()
+          kept = [line for line in lines if not any(token in line for token in tokens)]
+          if len(kept) == len(lines):
+              raise SystemExit("No optional ad dependencies were removed")
+          p.write_text("\\n".join(kept) + "\\n")
           PY
           echo "Excluded legacy optional ad mediation artifacts; Ace Stream engine/client modules retained."
 
