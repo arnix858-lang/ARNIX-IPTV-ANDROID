@@ -19,6 +19,7 @@ class MainActivity : Activity() {
     private lateinit var list: ListView
     private lateinit var status: TextView
     private val openPlaylist = 701
+    private lateinit var updater: AppUpdater
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +38,12 @@ class MainActivity : Activity() {
             text = "Загрузите свой плейлист M3U"; textSize = 15f
             setTextColor(0xFFB8C2D8.toInt())
         }
+        updater = AppUpdater(this)
+        updater.register()
+        val update = Button(this).apply {
+            text = "ПРОВЕРИТЬ ОБНОВЛЕНИЯ"
+            setOnClickListener { updater.checkForUpdates(status) }
+        }
         val open = Button(this).apply {
             text = "ОТКРЫТЬ ПЛЕЙЛИСТ"
             setOnClickListener {
@@ -47,7 +54,7 @@ class MainActivity : Activity() {
             }
         }
         list = ListView(this).apply { dividerHeight = 1; setBackgroundColor(0xFF171E2A.toInt()) }
-        root.addView(header); root.addView(status); root.addView(open)
+        root.addView(header); root.addView(status); root.addView(update); root.addView(open)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         list.setOnItemClickListener { _, _, position, _ ->
@@ -56,6 +63,11 @@ class MainActivity : Activity() {
                 putExtra("name", channel.name); putExtra("url", channel.url)
             })
         }
+    }
+
+    override fun onDestroy() {
+        if (::updater.isInitialized) updater.release()
+        super.onDestroy()
     }
 
     @Deprecated("Legacy document picker callback")
