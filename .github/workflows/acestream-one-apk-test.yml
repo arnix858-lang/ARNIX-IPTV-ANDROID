@@ -65,13 +65,31 @@ jobs:
           p.write_text(s)
           PY
 
-      - name: Inspect current official ARM64 Ace Stream Engine package
+      - name: Download and verify official ARM64 Ace Stream Engine package
         run: |
           mkdir -p /tmp/acestream-current
           curl -fL --retry 3 "https://download.acestream.media/android/core.web/stable/AceStreamCore-3.1.80.0-armv8_64.apk" -o /tmp/acestream-current/engine.apk
           echo "a8bd48347cad2a52381da5131c315a129399c1d414b169bf301dd516df775784  /tmp/acestream-current/engine.apk" | sha256sum -c -
-          ls -lh /tmp/acestream-current/engine.apk
-          unzip -l /tmp/acestream-current/engine.apk | grep -Ei 'engine|pyembedded|private|public_res|\.so$' | head -200 || true
+          unzip -l /tmp/acestream-current/engine.apk | grep -E 'assets/engine/|lib/arm64-v8a/lib(pyembedded|python38|c\+\+_shared)\.so'
+
+      - name: Reuse engine binaries from verified official APK
+        working-directory: /tmp/acestream-media-android
+        run: |
+          cat > vlc-android/bootstrap_acestream_engine.sh <<'SH'
+          #!/bin/sh
+          set -eu
+          ROOT=$(readlink -f "$(dirname "$0")")
+          APK=/tmp/acestream-current/engine.apk
+          mkdir -p "$ROOT/flavors/armv8_64/assets/engine" "$ROOT/flavors/armv8_64/jniLibs/arm64-v8a"
+          unzip -p "$APK" assets/engine/public_res.zip > "$ROOT/flavors/armv8_64/assets/engine/public_res.zip"
+          unzip -p "$APK" assets/engine/arm64-v8a_private_py.zip > "$ROOT/flavors/armv8_64/assets/engine/arm64-v8a_private_py.zip"
+          unzip -p "$APK" assets/engine/arm64-v8a_private_res.zip > "$ROOT/flavors/armv8_64/assets/engine/arm64-v8a_private_res.zip"
+          unzip -p "$APK" lib/arm64-v8a/libpyembedded.so > "$ROOT/flavors/armv8_64/jniLibs/arm64-v8a/libpyembedded.so"
+          unzip -p "$APK" lib/arm64-v8a/libpython38.so > "$ROOT/flavors/armv8_64/jniLibs/arm64-v8a/libpython38.so"
+          unzip -p "$APK" lib/arm64-v8a/libc++_shared.so > "$ROOT/flavors/armv8_64/jniLibs/arm64-v8a/libc++_shared.so"
+          echo "Extracted official ARM64 Ace Stream engine assets and native libraries"
+          SH
+          chmod +x vlc-android/bootstrap_acestream_engine.sh
 
       - name: Check legacy bootstrap dependencies
         working-directory: /tmp/acestream-media-android
@@ -83,9 +101,9 @@ jobs:
         working-directory: /tmp/acestream-media-android
         run: |
           if [ -x ./gradlew ]; then
-            ./gradlew --no-daemon clean assembleAcestreamRelease
+            ./gradlew --no-daemon clean assembleArmv8_64RegularAcestreamRelease
           else
-            gradle --no-daemon clean assembleAcestreamRelease
+            gradle --no-daemon clean assembleArmv8_64RegularAcestreamRelease
           fi
 
       - name: Upload APKs for inspection
