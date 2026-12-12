@@ -89,7 +89,7 @@ jobs:
           kept = [line for line in lines if not any(token in line for token in tokens)]
           if len(kept) == len(lines):
               raise SystemExit("No optional ad dependencies were removed")
-          p.write_text("\\n".join(kept) + "\\n")
+          p.write_text("\n".join(kept) + "\n")
           PY
           echo "Excluded legacy optional ad mediation artifacts; Ace Stream engine/client modules retained."
 
