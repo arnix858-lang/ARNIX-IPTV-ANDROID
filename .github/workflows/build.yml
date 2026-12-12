@@ -40,12 +40,9 @@ jobs:
       - name: Download upstream build components
         working-directory: upstream
         run: |
-          chmod +x bootstrap.sh
           chmod +x vlc-android/bootstrap_acestream_engine.sh
 
-          # The legacy Appodeal bootstrap tries to remove an optional AAR
-          # that is not present in some upstream archives. Make only this
-          # specific cleanup tolerant of a missing file.
+          # Keep the Appodeal cleanup tolerant of the optional AAR.
           mkdir -p "$RUNNER_TEMP/arnix-bin"
           cat > "$RUNNER_TEMP/arnix-bin/rm" <<'EOF'
           #!/usr/bin/env bash
@@ -59,7 +56,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/arnix-bin/rm"
           export PATH="$RUNNER_TEMP/arnix-bin:$PATH"
 
-          bash bootstrap.sh
+          # The upstream ConnectSDK bootstrap downloads obsolete Amazon
+          # Fire TV JARs from a URL that now returns HTTP 404. Those optional
+          # integrations are not needed for the initial Android build.
+          bash acestream-engine-android-core/bootstrap_appodeal.sh
+          bash vlc-android/bootstrap_acestream_engine.sh
 
       - name: Build official single-package Android variant
         working-directory: upstream
