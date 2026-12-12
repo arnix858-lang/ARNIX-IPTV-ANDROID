@@ -56,6 +56,27 @@ jobs:
           echo "Patched optional AAR cleanup:"
           grep -RIn --include='*.sh' "adcolony-3.3.4.aar" . || true
 
+      - name: Disable obsolete optional Amazon Fire TV casting module
+        working-directory: /tmp/acestream-media-android
+        run: |
+          # The embedded engine uses the ConnectSDK core APIs, but Amazon Fling /
+          # WhisperPlay are only for the optional Fire TV casting integration.
+          # Their upstream Bintray downloads are dead (HTTP 404). Keep ConnectSDK
+          # core + Google Cast; exclude only the Fire TV source set and its jars.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("connect-sdk/bootstrap_connect_sdk.sh")
+          p.write_text("#!/bin/sh\nset -e\necho 'Skipping obsolete optional Amazon Fire TV SDK downloads'\n")
+          p = Path("connect-sdk/build.gradle")
+          s = p.read_text()
+          s = s.replace("                    'modules/firetv/src',\n", "")
+          s = s.replace("    implementation fileTree(dir: 'modules/firetv/libs', include: '*.jar')\n", "")
+          if "modules/firetv/src" in s or "modules/firetv/libs" in s:
+              raise SystemExit("Fire TV source/dependency exclusion did not apply")
+          p.write_text(s)
+          PY
+          echo "Fire TV-only source/dependency excluded; ConnectSDK core retained."
+
       - name: Check legacy bootstrap dependencies
         working-directory: /tmp/acestream-media-android
         run: |
