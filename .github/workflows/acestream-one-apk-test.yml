@@ -18,7 +18,6 @@ jobs:
       - name: Checkout ARNIX branch
         uses: actions/checkout@v4
 
-      # sdkmanager requires Java 17 or newer.
       - name: Install Java 17 for Android SDK setup
         uses: actions/setup-java@v4
         with:
@@ -30,7 +29,6 @@ jobs:
         with:
           packages: "platform-tools platforms;android-28 build-tools;28.0.3"
 
-      # The old Ace Stream aggregate project may require Java 8 for Gradle.
       - name: Switch to Java 8 for legacy build
         uses: actions/setup-java@v4
         with:
@@ -47,22 +45,13 @@ jobs:
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
         run: |
-          # The upstream Appodeal bootstrap extracts this optional AAR under aar/
-          # but then removes it as if it were in the current directory. The
-          # cleanup must not abort engine setup when the optional file is absent.
           grep -RIl --include='*.sh' "rm adcolony-3.3.4.aar" . | while read -r script; do
             sed -i 's/rm adcolony-3.3.4\.aar/rm -f adcolony-3.3.4.aar/g' "$script"
           done
-          echo "Patched optional AAR cleanup:"
-          grep -RIn --include='*.sh' "adcolony-3.3.4.aar" . || true
 
       - name: Disable obsolete optional Amazon Fire TV casting module
         working-directory: /tmp/acestream-media-android
         run: |
-          # The embedded engine uses the ConnectSDK core APIs, but Amazon Fling /
-          # WhisperPlay are only for the optional Fire TV casting integration.
-          # Their upstream Bintray downloads are dead (HTTP 404). Keep ConnectSDK
-          # core + Google Cast; exclude only the Fire TV source set and its jars.
           python3 - <<'PY'
           from pathlib import Path
           p = Path("connect-sdk/bootstrap_connect_sdk.sh")
@@ -75,40 +64,13 @@ jobs:
               raise SystemExit("Fire TV source/dependency exclusion did not apply")
           p.write_text(s)
           PY
-          echo "Fire TV-only source/dependency excluded; ConnectSDK core retained."
 
       - name: Inspect current official ARM64 Ace Stream Engine package
         run: |
           mkdir -p /tmp/acestream-current
           curl -fL --retry 3 "https://dl.acestream.org/products/android/acestream-core/armv8_64/latest" -o /tmp/acestream-current/engine.apk
-          echo "Downloaded official ARM64 engine package:"
           ls -lh /tmp/acestream-current/engine.apk
-          echo "Relevant archive entries:"
-          unzip -l /tmp/acestream-current/engine.apk | grep -Ei 'engine|pyembedded|private|public_res|\.so        working-directory: /tmp/acestream-media-android
-        run: |
-          chmod +x bootstrap.sh build.sh
-          ./bootstrap.sh
-
-      - name: Build official Ace Stream APK
-        working-directory: /tmp/acestream-media-android
-        run: |
-          if [ -x ./gradlew ]; then
-            ./gradlew --no-daemon clean assembleAcestreamRelease
-          else
-            gradle --no-daemon clean assembleAcestreamRelease
-          fi
-
-      - name: Upload APKs for inspection
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: acestream-single-apk-experiment
-          path: /tmp/acestream-media-android/**/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
-          retention-days: 7
- | head -200 || true
-          echo "APK package metadata:"
-          unzip -p /tmp/acestream-current/engine.apk AndroidManifest.xml >/dev/null
+          unzip -l /tmp/acestream-current/engine.apk | grep -Ei 'engine|pyembedded|private|public_res|\.so$' | head -200 || true
 
       - name: Check legacy bootstrap dependencies
         working-directory: /tmp/acestream-media-android
