@@ -81,7 +81,7 @@ class MainActivity : Activity() {
                 when {
                     line.startsWith("#EXTINF", true) -> {
                         name = line.substringAfterLast(",").trim().ifBlank { "Канал" }
-                        group = Regex("""group-title="([^"]*)"""").find(line)?.groupValues?.get(1) ?: "Все каналы"
+                        group = Regex("group-title=\\\"([^\\\"]*)\\\"").find(line)?.groupValues?.get(1) ?: "Все каналы"
                     }
                     line.isNotBlank() && !line.startsWith("#") &&
                         (line.startsWith("http://") || line.startsWith("https://")) ->
