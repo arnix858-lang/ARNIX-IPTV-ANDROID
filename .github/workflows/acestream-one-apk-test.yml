@@ -18,16 +18,24 @@ jobs:
       - name: Checkout ARNIX branch
         uses: actions/checkout@v4
 
-      - name: Install Java 8
+      # sdkmanager requires Java 17 or newer.
+      - name: Install Java 17 for Android SDK setup
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "8"
+          java-version: "17"
 
       - name: Install Android SDK 28
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-28 build-tools;28.0.3"
+
+      # The old Ace Stream aggregate project may require Java 8 for Gradle.
+      - name: Switch to Java 8 for legacy build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
 
       - name: Clone official Ace Stream aggregate source
         run: |
