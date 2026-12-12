@@ -47,6 +47,16 @@ jobs:
           git submodule update --init --recursive
           git submodule status
 
+      - name: Remove retired Bintray publishing plugin from build classpath
+        working-directory: /tmp/acestream-media-android
+        run: |
+          sed -i "/com\\.jfrog\\.bintray\\.gradle:gradle-bintray-plugin/d" build.gradle
+          if grep -q "gradle-bintray-plugin" build.gradle; then
+            echo "Retired Bintray plugin reference remains"
+            exit 1
+          fi
+          echo "Removed unused Bintray publishing plugin; app build dependencies remain unchanged."
+
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
         run: |
