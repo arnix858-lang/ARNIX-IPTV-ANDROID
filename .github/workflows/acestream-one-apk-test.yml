@@ -35,6 +35,11 @@ jobs:
           distribution: temurin
           java-version: "8"
 
+      - name: Install Gradle compatible with Android Gradle Plugin 3.3.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "5.1.1"
+
       - name: Clone official Ace Stream aggregate source
         run: |
           git clone --recurse-submodules https://github.com/acestream/acestream-media-android.git /tmp/acestream-media-android
