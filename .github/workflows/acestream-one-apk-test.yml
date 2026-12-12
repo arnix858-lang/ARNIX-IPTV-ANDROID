@@ -72,7 +72,26 @@ jobs:
               raise SystemExit("Expected obsolete AdColony Bintray repository block not found")
           p.write_text(s.replace(obsolete, "", 1))
           PY
-          echo "Removed retired AdColony Bintray repository; normal Google/JCenter repositories remain."
+          echo "Removed retired AdColony Bintray repository."
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("acestream-engine-android-core/build.gradle")
+          s = p.read_text()
+          optional_ads = [
+              "    api 'com.google.ads.interactivemedia.v3:interactivemedia:3.9.0'\\n",
+              "    implementation 'com.google.ads.mediation:mopub:5.1.0.0'\\n",
+              "    implementation 'com.adcolony:sdk:3.3.9'\\n",
+              "    implementation 'com.google.ads.mediation:adcolony:3.3.9.0'\\n",
+              "    implementation 'com.google.ads.mediation:tapjoy:11.12.2.0'\\n",
+              "    implementation 'com.pollfish:pollfish:5.0.2:googleplayRelease@aar'\\n",
+          ]
+          for line in optional_ads:
+              if line not in s:
+                  raise SystemExit("Expected optional ad dependency not found: " + line.strip())
+              s = s.replace(line, "", 1)
+          p.write_text(s)
+          PY
+          echo "Excluded legacy optional ad mediation artifacts; Ace Stream engine/client modules retained."
 
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
