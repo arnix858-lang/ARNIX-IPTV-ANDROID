@@ -68,7 +68,8 @@ jobs:
       - name: Inspect current official ARM64 Ace Stream Engine package
         run: |
           mkdir -p /tmp/acestream-current
-          curl -fL --retry 3 "https://dl.acestream.org/products/android/acestream-core/armv8_64/latest" -o /tmp/acestream-current/engine.apk
+          curl -fL --retry 3 "https://download.acestream.media/android/core.web/stable/AceStreamCore-3.1.80.0-armv8_64.apk" -o /tmp/acestream-current/engine.apk
+          echo "a8bd48347cad2a52381da5131c315a129399c1d414b169bf301dd516df775784  /tmp/acestream-current/engine.apk" | sha256sum -c -
           ls -lh /tmp/acestream-current/engine.apk
           unzip -l /tmp/acestream-current/engine.apk | grep -Ei 'engine|pyembedded|private|public_res|\.so$' | head -200 || true
 
