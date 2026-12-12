@@ -55,7 +55,24 @@ jobs:
             echo "Retired Bintray plugin reference remains"
             exit 1
           fi
-          echo "Removed unused Bintray publishing plugin; app build dependencies remain unchanged."
+          echo "Removed unused Bintray publishing plugin."
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("acestream-engine-android-core/build.gradle")
+          s = p.read_text()
+          obsolete = '''rootProject.allprojects {
+              repositories {
+                  maven {
+                      url "https://adcolony.bintray.com/AdColony"
+                  }
+              }
+          }
+          '''
+          if obsolete not in s:
+              raise SystemExit("Expected obsolete AdColony Bintray repository block not found")
+          p.write_text(s.replace(obsolete, "", 1))
+          PY
+          echo "Removed retired AdColony Bintray repository; normal Google/JCenter repositories remain."
 
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
