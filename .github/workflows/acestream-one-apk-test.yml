@@ -77,6 +77,39 @@ jobs:
           PY
           echo "Fire TV-only source/dependency excluded; ConnectSDK core retained."
 
+      - name: Inspect current official ARM64 Ace Stream Engine package
+        run: |
+          mkdir -p /tmp/acestream-current
+          curl -fL --retry 3 "https://dl.acestream.org/products/android/acestream-core/armv8_64/latest" -o /tmp/acestream-current/engine.apk
+          echo "Downloaded official ARM64 engine package:"
+          ls -lh /tmp/acestream-current/engine.apk
+          echo "Relevant archive entries:"
+          unzip -l /tmp/acestream-current/engine.apk | grep -Ei 'engine|pyembedded|private|public_res|\.so        working-directory: /tmp/acestream-media-android
+        run: |
+          chmod +x bootstrap.sh build.sh
+          ./bootstrap.sh
+
+      - name: Build official Ace Stream APK
+        working-directory: /tmp/acestream-media-android
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew --no-daemon clean assembleAcestreamRelease
+          else
+            gradle --no-daemon clean assembleAcestreamRelease
+          fi
+
+      - name: Upload APKs for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acestream-single-apk-experiment
+          path: /tmp/acestream-media-android/**/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+ | head -200 || true
+          echo "APK package metadata:"
+          unzip -p /tmp/acestream-current/engine.apk AndroidManifest.xml >/dev/null
+
       - name: Check legacy bootstrap dependencies
         working-directory: /tmp/acestream-media-android
         run: |
