@@ -20,6 +20,7 @@ class AppUpdater(private val activity: Activity) {
     private val executor = Executors.newSingleThreadExecutor()
     private val downloadManager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private var downloadId = -1L
+    private var statusTarget: android.widget.TextView? = null
     private var registered = false
 
     private val downloadReceiver = object : BroadcastReceiver() {
@@ -63,6 +64,7 @@ class AppUpdater(private val activity: Activity) {
     }
 
     fun checkForUpdates(statusView: android.widget.TextView) {
+        statusTarget = statusView
         statusView.text = "Проверяем наличие обновлений…"
         executor.execute {
             try {
@@ -136,11 +138,7 @@ class AppUpdater(private val activity: Activity) {
     }
 
     private fun setStatus(message: String) {
-        activity.runOnUiThread {
-            val id = activity.resources.getIdentifier("arnix_update_status", "id", activity.packageName)
-            val view = if (id != 0) activity.findViewById<android.view.View>(id) as? android.widget.TextView else null
-            view?.text = message
-        }
+        activity.runOnUiThread { statusTarget?.text = message }
     }
 
     fun release() {
