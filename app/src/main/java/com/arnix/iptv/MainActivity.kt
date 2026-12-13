@@ -93,6 +93,9 @@ class MainActivity : Activity() {
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
+        // Automatically check for a newer signed release on every app launch.
+        updater.checkForUpdates(status)
+
         list.setOnItemClickListener { _, _, position, _ ->
             val channel = channels[position]
             startActivity(Intent(this, PlayerActivity::class.java).apply {
