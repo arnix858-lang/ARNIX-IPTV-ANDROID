@@ -11,8 +11,8 @@ android {
         applicationId = "com.arnix.iptv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
     }
 
     compileOptions {
@@ -33,7 +33,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.5.1")
 }
 
-// The release key is supplied securely by GitHub Actions; never commit it to the repository.
 val releaseKeystore = file("release-key.jks")
 if (releaseKeystore.exists()) {
     android.signingConfigs.create("release") {
