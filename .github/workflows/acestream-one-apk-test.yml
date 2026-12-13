@@ -119,6 +119,109 @@ jobs:
           PY
           # IMA 3.9.0 was hosted on retired JCenter; 3.16.0 is the first Google Maven release.
           sed -i "s/com.google.ads.interactivemedia.v3:interactivemedia:3.9.0/com.google.ads.interactivemedia.v3:interactivemedia:3.16.0/" acestream-engine-android-core/build.gradle
+          # Keep Ace Stream playback, but adapt the legacy optional IMA ad player to IMA 3.16.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          base = Path("acestream-engine-android-core/src/main/java/org/acestream/engine")
+          player = base / "player/VideoPlayerActivity.java"
+          src = player.read_text()
+
+          def once(old, new, label):
+              global src
+              count = src.count(old)
+              if count != 1:
+                  raise SystemExit(f"{label}: expected one match, got {count}")
+              src = src.replace(old, new, 1)
+
+          once("import com.google.ads.interactivemedia.v3.api.Ad;\n",
+               "import com.google.ads.interactivemedia.v3.api.Ad;\nimport com.google.ads.interactivemedia.v3.api.AdMediaInfo;\n",
+               "AdMediaInfo import")
+          once("    protected ImaSdkFactory mSdkFactory;\n",
+               "    protected ImaSdkFactory mSdkFactory;\n    private AdMediaInfo mCurrentAdMediaInfo;\n",
+               "current ad media field")
+
+          # IMA 3.16 binds the display container when creating the AdsLoader.
+          old = "        mAdsLoader = mSdkFactory.createAdsLoader(this, imaSdkSettings);"
+          new = """        AdDisplayContainer adDisplayContainer = mSdkFactory.createAdDisplayContainer();
+                  adDisplayContainer.setAdContainer(mAdUiContainer);
+                  if(mUseCustomAdPlayer) {
+                      initAdPlayer();
+                      adDisplayContainer.setPlayer(mVideoAdPlayer);
+                  }
+                  mAdsLoader = mSdkFactory.createAdsLoader(this, imaSdkSettings, adDisplayContainer);"""
+          once(old, new, "IMA AdsLoader constructor")
+
+          old = """        AdDisplayContainer adDisplayContainer = mSdkFactory.createAdDisplayContainer();
+                  adDisplayContainer.setAdContainer(mAdUiContainer);
+
+                  if(mUseCustomAdPlayer) {
+                      initAdPlayer();
+                      adDisplayContainer.setPlayer(mVideoAdPlayer);
+                  }
+
+                  // Create the ads request."""
+          new = "        // Create the ads request."
+          once(old, new, "remove duplicate display container")
+          once("        request.setAdDisplayContainer(adDisplayContainer);\n", "", "remove obsolete request setter")
+
+          # IMA 3.16 passes AdMediaInfo into the custom player methods.
+          replacements = [
+              ("public void playAd()", "public void playAd(AdMediaInfo adMediaInfo)"),
+              ("public void loadAd(String uri)", "public void loadAd(AdMediaInfo adMediaInfo, AdPodInfo adPodInfo)"),
+              ("public void stopAd()", "public void stopAd(AdMediaInfo adMediaInfo)"),
+              ("public void pauseAd()", "public void pauseAd(AdMediaInfo adMediaInfo)"),
+              ("public void resumeAd()", "public void resumeAd(AdMediaInfo adMediaInfo)"),
+          ]
+          for old, new in replacements:
+              once(old, new, old)
+          once("                mAdUri = uri;\n",
+               "                mCurrentAdMediaInfo = adMediaInfo;\n                mAdUri = adMediaInfo.getUrl();\n",
+               "IMA ad URL")
+          once("""            public int getVolume() {
+                          return mAdPlayer == null ? 0 : mAdPlayer.getVolume();
+                      }
+                  };""",
+               """            public int getVolume() {
+                          return mAdPlayer == null ? 0 : mAdPlayer.getVolume();
+                      }
+
+                      @Override
+                      public void release() {
+                          // No additional resources are owned by the IMA adapter.
+                      }
+                  };""",
+               "IMA VideoAdPlayer release")
+
+          for method in ("Loaded", "Play", "Pause", "Ended", "Error"):
+              once(f"callback.on{method}();", f"callback.on{method}(mCurrentAdMediaInfo);", f"IMA callback {method}")
+
+          player.write_text(src)
+
+          # AdColony was excluded as an obsolete optional mediation adapter.
+          ads = base / "ads/AdManager.java"
+          a = ads.read_text()
+          for line in (
+              "import com.adcolony.sdk.AdColonyAppOptions;\n",
+              "import com.google.ads.mediation.adcolony.AdColonyMediationAdapter;\n",
+          ):
+              if a.count(line) != 1:
+                  raise SystemExit(f"AdColony import not found exactly once: {line.strip()}")
+              a = a.replace(line, "", 1)
+          block = """            // AdColony
+                      AdColonyAppOptions appOptions = AdColonyMediationAdapter.getAppOptions();
+                      appOptions.setGDPRConsentString(AceStreamEngineBaseApplication.getGdprConsent()
+                              ? "1"
+                              : "0");
+                      appOptions.setGDPRRequired(true);
+
+          """
+          if a.count(block) != 1:
+              raise SystemExit("Expected AdColony initialization block not found exactly once")
+          ads.write_text(a.replace(block, "", 1))
+          print("Patched legacy IMA API and removed only AdColony initialization.")
+          PY
 
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
