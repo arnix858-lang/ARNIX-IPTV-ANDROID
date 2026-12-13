@@ -89,7 +89,34 @@ jobs:
               raise SystemExit("No optional ad dependencies were removed")
           p.write_text("\n".join(kept) + "\n")
           PY
-          echo "Excluded obsolete mediation adapters only; retained IMA player API and Pollfish activity dependencies for source compatibility."
+          echo "Excluded obsolete mediation adapters."
+          # Pollfish 5.0.2 is no longer resolvable from retired Bintray/JCenter.
+          # Replace the optional offer-wall Activity with a no-op Activity.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("acestream-engine-android-core/build.gradle")
+          lines = p.read_text().splitlines()
+          kept = [line for line in lines if "com.pollfish:pollfish:" not in line]
+          if len(kept) == len(lines):
+              raise SystemExit("Pollfish dependency declaration was not found")
+          p.write_text("\n".join(kept) + "\n")
+          matches = list(Path(".").rglob("BonusAdsActivity.java")) + list(Path(".").rglob("BonusAdsActivity.kt"))
+          if not matches:
+              raise SystemExit("BonusAdsActivity source was not found; refusing to remove dependency blindly")
+          for src in matches:
+              content = src.read_text()
+              package = re.search(r"^\s*package\s+([\w.]+)", content, re.M)
+              if not package:
+                  raise SystemExit(f"Cannot determine package for {src}")
+              pkg = package.group(1)
+              if src.suffix == ".java":
+                  stub = f"package {pkg};\n\npublic class BonusAdsActivity extends android.app.Activity {{}}\n"
+              else:
+                  stub = f"package {pkg}\n\nclass BonusAdsActivity : android.app.Activity()\n"
+              src.write_text(stub)
+              print(f"Replaced optional Pollfish offer-wall with no-op Activity: {src}")
+          PY
           # IMA 3.9.0 was hosted on retired JCenter; 3.16.0 is the first Google Maven release.
           sed -i "s/com.google.ads.interactivemedia.v3:interactivemedia:3.9.0/com.google.ads.interactivemedia.v3:interactivemedia:3.16.0/" acestream-engine-android-core/build.gradle
 
