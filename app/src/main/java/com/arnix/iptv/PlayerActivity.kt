@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -31,14 +32,16 @@ class PlayerActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundColor(0xCC10141D.toInt())
+            setPadding(18, 18, 18, 18)
         }
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
         root.addView(message, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         setContentView(root)
 
         val name = intent.getStringExtra("name") ?: "ARNIX IPTV"
-        val infohash = intent.getStringExtra("infohash") ?: run {
-            message.text = "Не указан Infohash канала"
+        val infohash = intent.getStringExtra("infohash")?.trim()?.lowercase() ?: ""
+        if (!infohash.matches(Regex("^[a-f0-9]{40}$"))) {
+            message.text = "Некорректный Infohash канала"
             return
         }
         message.text = "Канал: $name\nПроверяем Outpace…"
@@ -46,29 +49,35 @@ class PlayerActivity : Activity() {
         Thread {
             var check: HttpURLConnection? = null
             try {
-                check = (URL("http://127.0.0.1:6878/server/api?method=get_version").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000
-                    readTimeout = 4000
-                    setRequestProperty("Accept", "application/json")
+                check = (URL("http://127.0.0.1:6878/healthz").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "GET"
                 }
                 val code = check.responseCode
-                val body = (if (code in 200..299) check.inputStream else check.errorStream)
+                val health = (if (code in 200..299) check.inputStream else check.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) error("Outpace не отвечает (HTTP $code)")
-                val api = org.json.JSONObject(body)
-                if (api.optString("error").isNotBlank() && api.optString("error") != "null") {
-                    error("Outpace API: ${api.optString("error")}")
-                }
-                val streamUrl = "http://127.0.0.1:6878/ace/manifest.m3u8?infohash=$infohash"
+                if (code !in 200..299) throw IllegalStateException("Outpace недоступен: HTTP $code $health")
+                
+                // Outpace native API expects an explicit ih: selector for a swarm hash.
+                // A bare 40-character value is interpreted as an AceStream content ID.
+                val streamUrl = "http://127.0.0.1:6878/streams/ace/ih:$infohash.m3u8"
                 runOnUiThread {
-                    message.text = "Загрузка потока… Outpace ищет источники."
+                    message.text = "Загрузка потока…\nOutpace подключается к источникам."
                     player = ExoPlayer.Builder(this).build().also { exo ->
                         playerView.player = exo
                         exo.addListener(object : Player.Listener {
                             override fun onPlayerError(error: PlaybackException) {
-                                message.text = "Ошибка воспроизведения: ${error.errorCodeName}\nПроверьте доступность потока в Outpace."
+                                val codeName = error.errorCodeName
+                                message.text = when {
+                                    codeName.contains("TIMEOUT") ->
+                                        "Outpace не успел получить поток. Это может означать, что сейчас нет доступных пиров или источник не отвечает. Подождите и попробуйте снова.\n\n$codeName"
+                                    else ->
+                                        "Ошибка воспроизведения: $codeName\nПроверьте доступность канала в Outpace."
+                                }
                                 message.visibility = View.VISIBLE
                             }
+
                             override fun onPlaybackStateChanged(playbackState: Int) {
                                 if (playbackState == Player.STATE_READY) message.visibility = View.GONE
                             }
@@ -80,7 +89,7 @@ class PlayerActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    message.text = "Outpace Engine не найден.\n\nУстановите Outpace для Android, настройте и запустите локальный движок, затем вернитесь в ARNIX IPTV.\n\n${e.message ?: ""}"
+                    message.text = "Не удалось подключиться к Outpace.\n\n${e.message ?: "Проверьте, что Outpace запущен."}"
                 }
             } finally {
                 check?.disconnect()
