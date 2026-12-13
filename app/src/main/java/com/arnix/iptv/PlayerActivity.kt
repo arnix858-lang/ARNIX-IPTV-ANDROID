@@ -26,7 +26,7 @@ class PlayerActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         val playerView = PlayerView(this).apply { useController = true }
         message = TextView(this).apply {
-            text = "Подключение к Ace Stream Engine…"
+            text = "Подключение к Outpace…"
             textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
@@ -41,25 +41,32 @@ class PlayerActivity : Activity() {
             message.text = "Не указан Infohash канала"
             return
         }
-        message.text = "Канал: $name\nПроверяем Ace Stream Engine…"
+        message.text = "Канал: $name\nПроверяем Outpace…"
 
         Thread {
+            var check: HttpURLConnection? = null
             try {
-                val check = (URL("http://127.0.0.1:6878/webui/api/service?method=get_version").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 2500
-                    readTimeout = 2500
+                check = (URL("http://127.0.0.1:6878/server/api?method=get_version").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    setRequestProperty("Accept", "application/json")
                 }
                 val code = check.responseCode
-                check.disconnect()
-                if (code !in 200..299) error("Engine не отвечает (HTTP $code)")
+                val body = (if (code in 200..299) check.inputStream else check.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) error("Outpace не отвечает (HTTP $code)")
+                val api = org.json.JSONObject(body)
+                if (api.optString("error").isNotBlank() && api.optString("error") != "null") {
+                    error("Outpace API: ${api.optString("error")}")
+                }
                 val streamUrl = "http://127.0.0.1:6878/ace/manifest.m3u8?infohash=$infohash"
                 runOnUiThread {
-                    message.text = "Загрузка потока…"
+                    message.text = "Загрузка потока… Outpace ищет источники."
                     player = ExoPlayer.Builder(this).build().also { exo ->
                         playerView.player = exo
                         exo.addListener(object : Player.Listener {
                             override fun onPlayerError(error: PlaybackException) {
-                                message.text = "Ошибка воспроизведения: ${error.errorCodeName}\nПроверьте работу Ace Stream Engine."
+                                message.text = "Ошибка воспроизведения: ${error.errorCodeName}\nПроверьте доступность потока в Outpace."
                                 message.visibility = View.VISIBLE
                             }
                             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -71,10 +78,12 @@ class PlayerActivity : Activity() {
                         exo.playWhenReady = true
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 runOnUiThread {
-                    message.text = "Ace Stream Engine не найден.\n\nУстановите и запустите Ace Stream отдельно, затем вернитесь в ARNIX IPTV."
+                    message.text = "Outpace Engine не найден.\n\nУстановите Outpace для Android, настройте и запустите локальный движок, затем вернитесь в ARNIX IPTV.\n\n${e.message ?: ""}"
                 }
+            } finally {
+                check?.disconnect()
             }
         }.start()
     }
