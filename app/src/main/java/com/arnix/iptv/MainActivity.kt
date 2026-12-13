@@ -59,7 +59,8 @@ class MainActivity : Activity() {
         }
         query = EditText(this).apply {
             hint = "Название канала"
-            singleLine = true
+            setSingleLine(true)
+            maxLines = 1
             textSize = 16f
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF8994A8.toInt())
