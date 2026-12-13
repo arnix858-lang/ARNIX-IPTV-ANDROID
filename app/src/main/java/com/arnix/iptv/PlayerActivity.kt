@@ -62,11 +62,10 @@ class PlayerActivity : Activity() {
                     error("Outpace не сообщил сеть Ace. Ответ: ${networks.second}")
                 }
 
-                // Native API: extensionless endpoint streams MPEG-TS directly.
-                // Documentation recommends this over HLS for direct player integration.
-                val streamUrl = "http://127.0.0.1:6878/streams/ace/ih:$infohash"
+                // Outpace native HLS endpoint; Media3 HLS module handles playlist and TS segments.
+                val streamUrl = "http://127.0.0.1:6878/streams/ace/ih:$infohash.m3u8"
                 runOnUiThread {
-                    message.text = "Запрашиваем поток у Outpace…\nПервое подключение может занять 20–60 секунд."
+                    message.text = "Запрашиваем HLS-поток…\nOutpace может собирать первые сегменты до 45 секунд."
                     val httpFactory = DefaultHttpDataSource.Factory()
                         .setConnectTimeoutMs(60000)
                         .setReadTimeoutMs(60000)
@@ -77,28 +76,28 @@ class PlayerActivity : Activity() {
                     player = ExoPlayer.Builder(this)
                         .setMediaSourceFactory(mediaSourceFactory)
                         .build().also { exo ->
-                        playerView.player = exo
-                        exo.addListener(object : Player.Listener {
-                            override fun onPlayerError(error: PlaybackException) {
-                                message.text = "Ошибка плеера: ${error.errorCodeName}\nПроверяю состояние потока Outpace…"
-                                message.visibility = View.VISIBLE
-                            }
-                            override fun onPlaybackStateChanged(playbackState: Int) {
-                                if (playbackState == Player.STATE_READY) message.visibility = View.GONE
-                                if (playbackState == Player.STATE_BUFFERING && message.visibility != View.VISIBLE) {
-                                    message.text = "Буферизация потока…"
+                            playerView.player = exo
+                            exo.addListener(object : Player.Listener {
+                                override fun onPlayerError(error: PlaybackException) {
+                                    message.text = "Ошибка плеера: ${error.errorCodeName}\nПроверьте доступность HLS-потока в Outpace."
                                     message.visibility = View.VISIBLE
                                 }
-                            }
-                        })
-                        val item = MediaItem.Builder()
-                            .setUri(streamUrl)
-                            .setMimeType(MimeTypes.VIDEO_MP2T)
-                            .build()
-                        exo.setMediaItem(item)
-                        exo.prepare()
-                        exo.playWhenReady = true
-                    }
+                                override fun onPlaybackStateChanged(playbackState: Int) {
+                                    if (playbackState == Player.STATE_READY) message.visibility = View.GONE
+                                    if (playbackState == Player.STATE_BUFFERING) {
+                                        message.text = "Буферизация HLS-потока…"
+                                        message.visibility = View.VISIBLE
+                                    }
+                                }
+                            })
+                            val item = MediaItem.Builder()
+                                .setUri(streamUrl)
+                                .setMimeType(MimeTypes.APPLICATION_M3U8)
+                                .build()
+                            exo.setMediaItem(item)
+                            exo.prepare()
+                            exo.playWhenReady = true
+                        }
                     monitorStream(infohash)
                 }
             } catch (e: Exception) {
