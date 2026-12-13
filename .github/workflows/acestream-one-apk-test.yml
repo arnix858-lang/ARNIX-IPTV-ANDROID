@@ -90,6 +90,8 @@ jobs:
           p.write_text("\n".join(kept) + "\n")
           PY
           echo "Excluded obsolete mediation adapters only; retained IMA player API and Pollfish activity dependencies for source compatibility."
+          # IMA 3.9.0 was hosted on retired JCenter; 3.16.0 is the first Google Maven release.
+          sed -i "s/com.google.ads.interactivemedia.v3:interactivemedia:3.9.0/com.google.ads.interactivemedia.v3:interactivemedia:3.16.0/" acestream-engine-android-core/build.gradle
 
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
