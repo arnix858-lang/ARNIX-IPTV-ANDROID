@@ -2,107 +2,167 @@ package com.arnix.iptv
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+import java.util.concurrent.Executors
 
-data class TvChannel(val name: String, val url: String, val group: String = "Все каналы")
+data class TvChannel(
+    val name: String,
+    val infohash: String,
+    val availability: Double,
+    val bitrate: Long,
+    val category: String
+)
 
 class MainActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
     private val channels = mutableListOf<TvChannel>()
     private lateinit var list: ListView
     private lateinit var status: TextView
-    private val openPlaylist = 701
+    private lateinit var query: EditText
+    private lateinit var adapter: ArrayAdapter<String>
     private lateinit var updater: AppUpdater
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 18, 24, 12)
+            setPadding(22, 16, 22, 12)
             setBackgroundColor(0xFF10141D.toInt())
         }
         val header = TextView(this).apply {
-            text = "ARNIX IPTV"; textSize = 28f
-            setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER_VERTICAL
+            text = "ARNIX IPTV  •  ACE STREAM"
+            textSize = 25f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 4, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Загрузите свой плейлист M3U"; textSize = 15f
+            text = "Поиск каналов Ace Stream"
+            textSize = 14f
             setTextColor(0xFFB8C2D8.toInt())
+            setPadding(0, 0, 0, 10)
         }
-        updater = AppUpdater(this)
-        updater.register()
+        query = EditText(this).apply {
+            hint = "Название канала"
+            singleLine = true
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF8994A8.toInt())
+            setPadding(14, 8, 14, 8)
+            setBackgroundColor(0xFF202938.toInt())
+        }
+        val search = Button(this).apply {
+            text = "ИСКАТЬ КАНАЛЫ"
+            setOnClickListener { searchChannels() }
+        }
         val update = Button(this).apply {
             text = "ПРОВЕРИТЬ ОБНОВЛЕНИЯ"
             setOnClickListener { updater.checkForUpdates(status) }
         }
-        val open = Button(this).apply {
-            text = "ОТКРЫТЬ ПЛЕЙЛИСТ"
-            setOnClickListener {
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-                }
-                startActivityForResult(intent, openPlaylist)
-            }
+        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+        list = ListView(this).apply {
+            dividerHeight = 1
+            setBackgroundColor(0xFF171E2A.toInt())
+            this.adapter = this@MainActivity.adapter
         }
-        list = ListView(this).apply { dividerHeight = 1; setBackgroundColor(0xFF171E2A.toInt()) }
-        root.addView(header); root.addView(status); root.addView(update); root.addView(open)
+        updater = AppUpdater(this)
+        updater.register()
+
+        root.addView(header)
+        root.addView(status)
+        root.addView(query, LinearLayout.LayoutParams(-1, -2))
+        root.addView(search)
+        root.addView(update)
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+
         list.setOnItemClickListener { _, _, position, _ ->
             val channel = channels[position]
             startActivity(Intent(this, PlayerActivity::class.java).apply {
-                putExtra("name", channel.name); putExtra("url", channel.url)
+                putExtra("name", channel.name)
+                putExtra("infohash", channel.infohash)
             })
+        }
+    }
+
+    private fun searchChannels() {
+        val term = query.text.toString().trim()
+        if (term.isBlank()) {
+            status.text = "Введите название канала"
+            return
+        }
+        status.text = "Ищем «$term» в Ace Stream Search…"
+        executor.execute {
+            try {
+                val encoded = URLEncoder.encode(term, "UTF-8")
+                val endpoint = "https://search.acestream.net/?method=search&api_version=1&api_key=test_api_key&query=$encoded&page=0&page_size=100"
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/json")
+                }
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val json = JSONObject(response)
+                val error = json.optString("error", "")
+                if (error.isNotBlank() && error != "null") error(error)
+                val results = json.optJSONObject("result")?.optJSONArray("results")
+                    ?: error("Сервис не вернул список результатов")
+                val found = mutableListOf<TvChannel>()
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val name = item.optString("name", "Канал Ace Stream")
+                    val hash = item.optString("infohash", "")
+                    if (hash.isBlank()) continue
+                    val categories = item.optJSONArray("categories")
+                    val category = if (categories != null && categories.length() > 0) categories.optString(0) else "Без категории"
+                    found.add(
+                        TvChannel(
+                            name = name,
+                            infohash = hash,
+                            availability = item.optDouble("availability", 0.0),
+                            bitrate = item.optLong("bitrate", 0L),
+                            category = category
+                        )
+                    )
+                }
+                runOnUiThread {
+                    channels.clear()
+                    channels.addAll(found)
+                    adapter.clear()
+                    adapter.addAll(found.map {
+                        val quality = if (it.availability >= 0.8) "● Доступен" else "● Низкая доступность"
+                        val speed = if (it.bitrate > 0) " • ${it.bitrate / 1000} Кбит/с" else ""
+                        "${it.name}\n$quality$speed\n${it.category}"
+                    })
+                    adapter.notifyDataSetChanged()
+                    status.text = "Найдено каналов: ${found.size}. Нажмите на канал для просмотра."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Ошибка поиска: ${e.message ?: "проверьте интернет"}" }
+            }
         }
     }
 
     override fun onDestroy() {
         if (::updater.isInitialized) updater.release()
+        executor.shutdownNow()
         super.onDestroy()
-    }
-
-    @Deprecated("Legacy document picker callback")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == openPlaylist && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                loadPlaylist(uri)
-            }
-        }
-    }
-
-    private fun loadPlaylist(uri: Uri) {
-        try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                ?: error("Не удалось открыть файл")
-            channels.clear()
-            var name = "Канал"
-            var group = "Все каналы"
-            text.lineSequence().forEach { raw ->
-                val line = raw.trim()
-                when {
-                    line.startsWith("#EXTINF", true) -> {
-                        name = line.substringAfterLast(",").trim().ifBlank { "Канал" }
-                        group = Regex("group-title=\\\"([^\\\"]*)\\\"").find(line)?.groupValues?.get(1) ?: "Все каналы"
-                    }
-                    line.isNotBlank() && !line.startsWith("#") &&
-                        (line.startsWith("http://") || line.startsWith("https://")) ->
-                        channels.add(TvChannel(name, line, group))
-                }
-            }
-            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
-                channels.mapIndexed { i, channel -> "${i + 1}. ${channel.name}\n${channel.group}" })
-            status.text = "Загружено каналов: ${channels.size}"
-        } catch (e: Exception) { status.text = "Ошибка плейлиста: ${e.message}" }
     }
 }
