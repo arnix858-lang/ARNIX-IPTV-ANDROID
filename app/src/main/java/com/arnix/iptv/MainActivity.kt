@@ -11,8 +11,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
@@ -46,14 +46,14 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF10141D.toInt())
         }
         val header = TextView(this).apply {
-            text = "ARNIX IPTV  •  ACE STREAM"
+            text = "ARNIX IPTV  •  OUTPACE"
             textSize = 25f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 4, 0, 12)
         }
         status = TextView(this).apply {
-            text = "Запустите Ace Stream Engine для поиска каналов"
+            text = "Запустите Outpace и включите поиск каналов в настройках движка"
             textSize = 14f
             setTextColor(0xFFB8C2D8.toInt())
             setPadding(0, 0, 0, 10)
@@ -108,35 +108,36 @@ class MainActivity : Activity() {
             status.text = "Введите название канала"
             return
         }
-        status.text = "Ищем «$term» через Ace Stream Engine…"
+        status.text = "Ищем «$term» через Outpace…"
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
                 val encoded = URLEncoder.encode(term, "UTF-8")
-                // Use the local Engine search endpoint. This avoids relying on the
-                // public beta Search API/test key and uses the same Engine needed for playback.
                 val endpoint = "http://127.0.0.1:6878/search?query=$encoded&page=0&page_size=100"
                 connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 7000
-                    readTimeout = 20000
+                    readTimeout = 15000
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/json")
                 }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) {
-                    throw IllegalStateException("Ace Stream Engine ответил HTTP $code")
+                if (code == 404) {
+                    throw IllegalStateException("Поиск отключён. В Outpace включите Search / AceStream services и перезапустите движок.")
                 }
+                if (code == 429) throw IllegalStateException("Поиск временно ограничен. Подождите 30 секунд.")
+                if (code !in 200..299) throw IllegalStateException("Outpace ответил HTTP $code: $response")
+
                 val json = JSONObject(response)
                 val errorText = json.optString("error", "")
                 if (errorText.isNotBlank() && errorText != "null") {
-                    throw IllegalStateException(errorText)
+                    throw IllegalStateException("Ошибка Outpace Search: $errorText")
                 }
                 val result = json.optJSONObject("result")
-                    ?: throw IllegalStateException("Engine вернул пустой ответ")
+                    ?: throw IllegalStateException("Outpace вернул пустой результат")
                 val results = result.optJSONArray("results")
-                    ?: throw IllegalStateException("В ответе Engine нет массива results")
+                    ?: throw IllegalStateException("В ответе Outpace нет списка результатов")
                 val found = parseChannels(results)
 
                 runOnUiThread {
@@ -144,24 +145,24 @@ class MainActivity : Activity() {
                     channels.addAll(found.distinctBy { it.infohash })
                     adapter.clear()
                     adapter.addAll(channels.map {
-                        val quality = if (it.availability >= 0.8) "● Доступен" else "● Низкая доступность"
+                        val quality = if (it.availability >= 0.8) "● Хорошая доступность" else "● Доступность неизвестна/низкая"
                         val speed = if (it.bitrate > 0) " • ${it.bitrate / 1000} Кбит/с" else ""
                         "${it.name}\n$quality$speed\n${it.category}"
                     })
                     adapter.notifyDataSetChanged()
                     status.text = if (channels.isEmpty()) {
-                        "По запросу «$term» каналы не найдены"
+                        "По запросу «$term» результатов нет. Попробуйте другое название."
                     } else {
-                        "Найдено каналов: ${channels.size}. Нажмите на канал для просмотра."
+                        "Outpace: найдено каналов: ${channels.size}. Нажмите для просмотра."
                     }
                 }
             } catch (e: Exception) {
                 val message = when (e) {
                     is java.net.ConnectException, is java.net.UnknownHostException ->
-                        "Ace Stream Engine не запущен. Откройте Ace Stream Engine и повторите поиск."
+                        "Outpace не запущен. Установите Outpace для Android и запустите движок."
                     is java.net.SocketTimeoutException ->
-                        "Истекло время ожидания ответа Ace Stream Engine."
-                    else -> e.message ?: "Проверьте, запущен ли Ace Stream Engine."
+                        "Outpace не ответил вовремя. Проверьте подключение к интернету."
+                    else -> e.message ?: "Проверьте, что Outpace запущен."
                 }
                 runOnUiThread { status.text = "Ошибка поиска: $message" }
             } finally {
@@ -176,19 +177,20 @@ class MainActivity : Activity() {
             val row = results.optJSONObject(i) ?: continue
             val groupedItems = row.optJSONArray("items")
             if (groupedItems != null) {
-                val channelName = row.optString("name", "Канал Ace Stream")
+                val channelName = row.optString("name", "Канал")
                 for (j in 0 until groupedItems.length()) {
                     val item = groupedItems.optJSONObject(j) ?: continue
                     addChannel(found, item, channelName)
                 }
             } else {
-                addChannel(found, row, row.optString("name", "Канал Ace Stream"))
+                addChannel(found, row, row.optString("name", "Канал"))
             }
         }
         return found
     }
 
     private fun addChannel(target: MutableList<TvChannel>, item: JSONObject, fallbackName: String) {
+        if (item.optBoolean("disabled", false)) return
         val hash = item.optString("infohash", "").trim()
         if (hash.isBlank()) return
         val name = item.optString("name", fallbackName).ifBlank { fallbackName }
