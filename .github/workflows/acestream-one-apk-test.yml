@@ -78,12 +78,10 @@ jobs:
           p = Path("acestream-engine-android-core/build.gradle")
           s = p.read_text()
           tokens = [
-              "com.google.ads.interactivemedia.v3:interactivemedia:3.9.0",
               "com.google.ads.mediation:mopub:5.1.0.0",
               "com.adcolony:sdk:3.3.9",
               "com.google.ads.mediation:adcolony:3.3.9.0",
               "com.google.ads.mediation:tapjoy:11.12.2.0",
-              "com.pollfish:pollfish:5.0.2:googleplayRelease@aar",
           ]
           lines = s.splitlines()
           kept = [line for line in lines if not any(token in line for token in tokens)]
@@ -91,7 +89,7 @@ jobs:
               raise SystemExit("No optional ad dependencies were removed")
           p.write_text("\n".join(kept) + "\n")
           PY
-          echo "Excluded legacy optional ad mediation artifacts; Ace Stream engine/client modules retained."
+          echo "Excluded obsolete mediation adapters only; retained IMA player API and Pollfish activity dependencies for source compatibility."
 
       - name: Make optional legacy ad SDK cleanup tolerant
         working-directory: /tmp/acestream-media-android
