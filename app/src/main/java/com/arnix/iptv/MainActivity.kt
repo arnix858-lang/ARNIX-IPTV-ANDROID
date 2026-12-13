@@ -120,8 +120,8 @@ class MainActivity : Activity() {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val json = JSONObject(response)
-                val error = json.optString("error", "")
-                if (error.isNotBlank() && error != "null") error(error)
+                val errorText = json.optString("error", "")
+                if (errorText.isNotBlank() && errorText != "null") throw IllegalStateException(errorText)
                 val results = json.optJSONObject("result")?.optJSONArray("results")
                     ?: error("Сервис не вернул список результатов")
                 val found = mutableListOf<TvChannel>()
