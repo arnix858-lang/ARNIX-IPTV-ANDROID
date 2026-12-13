@@ -1,36 +1,29 @@
 # ARNIX IPTV Android
 
-Android IPTV application project for phones and Android TV.
+ARNIX IPTV is an Android phone / Android TV client with an Ace Stream channel search catalogue and an in-app Media3 player.
 
-## Target features
+## Architecture
 
-- M3U / M3U8 playlist import
-- Ace Stream content IDs (`acestream://...`)
-- Built-in Ace Stream Engine in the same installation package
-- EPG support
-- Channel categories and favorites
-- Remote-control friendly Android TV interface
-
-## Engine integration approach
-
-The build pipeline starts from the official Ace Stream Media Android source:
-https://github.com/acestream/acestream-media-android
-
-The upstream project packages Ace Stream Engine and the media application into one installation package. The engine and media library still run in separate Android processes. This separation is part of the upstream project's licensing architecture.
-
-The upstream source is fetched during the GitHub Actions build; it is not copied into this repository yet. The first workflow is an upstream build/integration check, not a finished ARNIX-branded player. The next development stage is to bring the application source under this repository and implement the ARNIX IPTV interface and playlist/EPG features.
+- **Ace Stream Engine is installed separately** by the user. This repository does not bundle, compile, download, or redistribute the engine.
+- ARNIX searches the Ace Stream Search API and displays channel names, availability, bitrate and category.
+- Search currently uses the documented server-side endpoint `https://search.acestream.net` with the public beta key `test_api_key`. API access and quotas may change; production use should use a registered API key if required by Ace Stream.
+- Playback uses the separately running local engine HTTP API at `127.0.0.1:6878`.
+- The built-in Media3 ExoPlayer plays the engine's HLS output from `/ace/manifest.m3u8?infohash=...`.
+- If the engine is not running, ARNIX displays an installation/startup message. The user must open Ace Stream separately and start its engine.
 
 ## Build
 
-1. Open the **Actions** tab.
+1. Open **Actions**.
 2. Select **Build ARNIX IPTV Android**.
 3. Press **Run workflow**.
-4. Download the APK artifact if the build succeeds.
+4. Download the `ARNIX-IPTV-debug` artifact after a successful build.
 
-The upstream Android project is old and uses legacy Android Gradle Plugin and repositories. A failed workflow may indicate an upstream dependency or compatibility issue; it does not mean an APK was produced.
+The workflow builds only this Android application. It does not fetch or package Ace Stream Engine.
+
+## Permissions and network
+
+The app needs Internet access. Cleartext HTTP is enabled for the local engine endpoint on `127.0.0.1:6878`. Search requests use HTTPS.
 
 ## Licensing
 
-Ace Stream Engine is distributed under MIT terms. The Ace Media Library is a VLC-derived component under GPLv3 or later. Other bundled libraries and proprietary engine payloads may have their own terms. Review all upstream licenses and distribution permissions before publishing or distributing a modified APK.
-
-This repository's own build and integration scripts are provided under the MIT License. See upstream project licenses before redistributing upstream components.
+Media3 is distributed under its own license. Ace Stream Engine is not included in this APK; users install it independently and are responsible for complying with its terms and applicable content rights.
