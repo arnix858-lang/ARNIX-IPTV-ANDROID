@@ -136,7 +136,7 @@ jobs:
               src = src.replace(old, new, 1)
 
           once("import com.google.ads.interactivemedia.v3.api.Ad;\n",
-               "import com.google.ads.interactivemedia.v3.api.Ad;\nimport com.google.ads.interactivemedia.v3.api.AdMediaInfo;\n",
+               "import com.google.ads.interactivemedia.v3.api.Ad;\nimport com.google.ads.interactivemedia.v3.api.player.AdMediaInfo;\n",
                "AdMediaInfo import")
           once("    protected ImaSdkFactory mSdkFactory;\n",
                "    protected ImaSdkFactory mSdkFactory;\n    private AdMediaInfo mCurrentAdMediaInfo;\n",
